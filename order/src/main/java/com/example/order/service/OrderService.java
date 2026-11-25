@@ -1,5 +1,6 @@
 package com.example.order.service;
 
+import com.example.inventory.dto.InventoryDTO;
 import com.example.order.dto.OrderDTO;
 import com.example.order.model.Order;
 import com.example.order.repository.OrderRepository;
@@ -8,6 +9,7 @@ import org.modelmapper.ModelMapper;
 import org.modelmapper.TypeToken;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.web.reactive.function.client.WebClient;
 
 import java.util.List;
 import java.util.Optional;
@@ -20,6 +22,8 @@ public class OrderService {
 
     @Autowired
     private ModelMapper modelMapper;
+    @Autowired
+    private WebClient webClient;
 
     public List<OrderDTO> getAllOrder() {
         List<Order> allOrders = orderRepository.findAll();
@@ -27,8 +31,20 @@ public class OrderService {
     }
 
     public OrderDTO saveOrder(OrderDTO orderDTO){
-        Order order = modelMapper.map(orderDTO, Order.class);
-        Order savedInventory = orderRepository.save(order);
+
+        Order savedInventory = null;
+        int itemId = orderDTO.getItemId();
+
+        try{
+            InventoryDTO inventoryResponse = webClient.get().uri(uriBuilder -> uriBuilder.path("http://localhost:9001/api/v1/getItemById/{itemId}").build(itemId)).retrieve().bodyToMono(InventoryDTO.class).block();
+
+            if(inventoryResponse.getQuantity() > 0){
+                Order order = modelMapper.map(orderDTO, Order.class);
+                savedInventory = orderRepository.save(order);
+            }
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
         return modelMapper.map(savedInventory,  OrderDTO.class);
     }
 
