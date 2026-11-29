@@ -1,17 +1,25 @@
 package com.example.order.service;
 
 import com.example.inventory.dto.InventoryDTO;
+import com.example.inventory.model.Inventory;
+import com.example.order.common.ErrorOrderResponse;
+import com.example.order.common.OrderResponse;
+import com.example.order.common.SuccessOrderResponse;
 import com.example.order.dto.OrderDTO;
 import com.example.order.model.Order;
 import com.example.order.repository.OrderRepository;
+import com.example.product.dto.ProductDTO;
 import jakarta.transaction.Transactional;
 import org.modelmapper.ModelMapper;
 import org.modelmapper.TypeToken;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 @Service
@@ -22,6 +30,7 @@ public class OrderService {
 
     @Autowired
     private ModelMapper modelMapper;
+
     @Autowired
     private WebClient webClient;
 
@@ -30,22 +39,44 @@ public class OrderService {
         return modelMapper.map(allOrders,  new TypeToken<List<OrderDTO>>() {}.getType());
     }
 
-    public OrderDTO saveOrder(OrderDTO orderDTO){
+    public OrderResponse saveOrder(OrderDTO orderDTO){
 
-        Order savedInventory = null;
         int itemId = orderDTO.getItemId();
+        int orderAmount  = orderDTO.getAmount();
 
         try{
-            InventoryDTO inventoryResponse = webClient.get().uri(uriBuilder -> uriBuilder.path("http://localhost:9001/api/v1/getItemById/{itemId}").build(itemId)).retrieve().bodyToMono(InventoryDTO.class).block();
+            InventoryDTO inventoryResponse = webClient.get().uri("http://localhost:9001/api/v1/getItemById/{itemId}", itemId).retrieve().bodyToMono(InventoryDTO.class).block();
+            System.out.println(inventoryResponse);
+            assert inventoryResponse != null;
+            int productId = inventoryResponse.getProductId();
+            ProductDTO productResponse = webClient.get().uri("http://localhost:9003/api/v1/getProdcutByProdcutId/{productId}", productId).retrieve().bodyToMono(ProductDTO.class).block();
+            System.out.println(productResponse);
 
-            if(inventoryResponse.getQuantity() > 0){
-                Order order = modelMapper.map(orderDTO, Order.class);
-                savedInventory = orderRepository.save(order);
+            if((inventoryResponse.getQuantity() >= orderAmount)){
+                assert productResponse != null;
+                if(productResponse.isForSale()){
+                    Order order = modelMapper.map(orderDTO, Order.class);
+                    orderRepository.save(order);
+                    return new SuccessOrderResponse(orderDTO);
+                }
+                else{
+                    return new ErrorOrderResponse("Item is not for sale");
+                }
             }
-        } catch (Exception e) {
-            throw new RuntimeException(e);
+            else{
+                return new ErrorOrderResponse("Item is not available in the stock. Try again later....");
+            }
         }
-        return modelMapper.map(savedInventory,  OrderDTO.class);
+        catch (WebClientResponseException e) {                // 404: item/product doesn't exist
+            return new ErrorOrderResponse("Item or product not found");
+        }
+//        catch (WebClientResponseException e) {                         // any other error response (400, 500...)
+//            return new ErrorOrderResponse("Inventory or product service returned an error");
+//        }
+        catch (WebClientRequestException e) {                          // service stopped / unreachable
+            return new ErrorOrderResponse("A required service is unavailable, please try later");
+        }
+
     }
 
     public OrderDTO updateOrder(int id, OrderDTO orderDTO){

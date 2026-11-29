@@ -15,7 +15,7 @@ public class ProductController {
     @Autowired
     public ProductService productService;
 
-    @GetMapping("/getProdcutByProdcutId/{productId}")
+    @GetMapping("/getProductByProductId/{productId}")
     public ProductDTO getProduct(@PathVariable int productId){
         return productService.getProductById(productId);
     }

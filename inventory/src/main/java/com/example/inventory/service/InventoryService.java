@@ -52,5 +52,6 @@ public class InventoryService {
         inventoryRepository.deleteById(id);
         return "User id " + id + " deleted successfully";
     }
+//    improve: Use itemID to delete the item not the normal id.
 }
 
