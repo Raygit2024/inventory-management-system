@@ -8,8 +8,9 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.stereotype.Service;
 
-
+@Service
 public class OrderProducer {
 
     private final NewTopic orderTopic;
@@ -17,7 +18,7 @@ public class OrderProducer {
     private final KafkaTemplate<String, OrderEventDTO> kafkaTemplate;
 
     private static final Logger LOGGER =
-            LoggerFactory.getLogger(OrderEventDTO.class);
+            LoggerFactory.getLogger(OrderProducer.class);
 
     public OrderProducer(NewTopic orderTopic,  KafkaTemplate<String, OrderEventDTO> kafkaTemplate) {
         this.orderTopic = orderTopic;

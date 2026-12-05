@@ -49,7 +49,7 @@ public class OrderService {
             System.out.println(inventoryResponse);
             assert inventoryResponse != null;
             int productId = inventoryResponse.getProductId();
-            ProductDTO productResponse = webClient.get().uri("http://localhost:9003/api/v1/getProdcutByProdcutId/{productId}", productId).retrieve().bodyToMono(ProductDTO.class).block();
+            ProductDTO productResponse = webClient.get().uri("http://localhost:9003/api/v1/getProductByProductId/{productId}", productId).retrieve().bodyToMono(ProductDTO.class).block();
             System.out.println(productResponse);
 
             if((inventoryResponse.getQuantity() >= orderAmount)){
@@ -74,7 +74,7 @@ public class OrderService {
 //            return new ErrorOrderResponse("Inventory or product service returned an error");
 //        }
         catch (WebClientRequestException e) {                          // service stopped / unreachable
-            return new ErrorOrderResponse("A required service is unavailable, please try later");
+            return new ErrorOrderResponse("A required service is unavailable, please try again later");
         }
 
     }
