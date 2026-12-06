@@ -32,7 +32,7 @@ public class OrderService {
     private ModelMapper modelMapper;
 
     @Autowired
-    private WebClient webClient;
+    private WebClient.Builder webClientBuilder;
 
     public List<OrderDTO> getAllOrder() {
         List<Order> allOrders = orderRepository.findAll();
@@ -45,11 +45,11 @@ public class OrderService {
         int orderAmount  = orderDTO.getAmount();
 
         try{
-            InventoryDTO inventoryResponse = webClient.get().uri("http://localhost:9001/api/v1/getItemById/{itemId}", itemId).retrieve().bodyToMono(InventoryDTO.class).block();
+            InventoryDTO inventoryResponse = webClientBuilder.build().get().uri("http://inventory/api/v1/getItemById/{itemId}", itemId).retrieve().bodyToMono(InventoryDTO.class).block();
             System.out.println(inventoryResponse);
             assert inventoryResponse != null;
             int productId = inventoryResponse.getProductId();
-            ProductDTO productResponse = webClient.get().uri("http://localhost:9003/api/v1/getProductByProductId/{productId}", productId).retrieve().bodyToMono(ProductDTO.class).block();
+            ProductDTO productResponse = webClientBuilder.build().get().uri("http://product/api/v1/getProductByProductId/{productId}", productId).retrieve().bodyToMono(ProductDTO.class).block();
             System.out.println(productResponse);
 
             if((inventoryResponse.getQuantity() >= orderAmount)){
