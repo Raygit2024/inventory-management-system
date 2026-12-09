@@ -13,39 +13,32 @@ This is an ongoing backend engineering project focused on learning and applying 
 ## System Architecture
 
 ```mermaid
-%%{init: {'theme':'neutral','themeVariables':{'primaryColor':'#ffffff','primaryTextColor':'#000000','primaryBorderColor':'#000000','lineColor':'#000000','secondaryColor':'#ffffff','tertiaryColor':'#ffffff','clusterBkg':'#ffffff','clusterBorder':'#000000','edgeLabelBackground':'#ffffff','background':'#ffffff'}}}%%
+%%{init: {"theme": "neutral"}}%%
 flowchart TD
-    Client["Client / Postman"] -->|REST API| Order["Order Service :9002<br/>WebClient + LoadBalancer<br/>Kafka Producer"]
-    subgraph Registry["Service Discovery"]
-        Eureka["Netflix Eureka Server :8761<br/>Service Registry"]
-    end
+    Client["Client / Postman"] -->|REST API| Order["Order Service - 9002<br/>WebClient + LoadBalancer<br/>Kafka Producer"]
+    Eureka["Netflix Eureka Server - 8761<br/>Service Registry"]
+    Inventory["Inventory Service<br/>Dynamic port<br/>Kafka Consumer"]
+    Kafka["Apache Kafka - 9092<br/>order_event topic"]
     subgraph Products["Product Service - multiple instances"]
         P1["Product Instance 1<br/>Dynamic port"]
         P2["Product Instance 2<br/>Dynamic port"]
     end
-    Inventory["Inventory Service<br/>Dynamic port<br/>Kafka Consumer"]
-    Kafka["Apache Kafka :9092<br/>order_event topic"]
-    ODB[("MySQL<br/>orders")]
-    IDB[("MySQL<br/>inventory")]
-    PDB[("MySQL<br/>product")]
-    Order -->|REST: inventory| Inventory
-    Order -->|REST: selected instance| P1
-    Order -->|REST: selected instance| P2
-    Order -.->|Register / discover| Eureka
-    Inventory -.->|Register / heartbeat| Eureka
-    P1 -.->|Register / heartbeat| Eureka
-    P2 -.->|Register / heartbeat| Eureka
+    ODB[("MySQL - orders")]
+    IDB[("MySQL - inventory")]
+    PDB[("MySQL - product")]
+    Order -->|REST - inventory| Inventory
+    Order -->|REST - selected instance| P1
+    Order -->|REST - selected instance| P2
+    Order -.->|Register and discover| Eureka
+    Inventory -.->|Register and heartbeat| Eureka
+    P1 -.->|Register and heartbeat| Eureka
+    P2 -.->|Register and heartbeat| Eureka
     Order -->|Publish event| Kafka
     Kafka -->|Consume event| Inventory
     Order --- ODB
     Inventory --- IDB
     P1 --- PDB
     P2 --- PDB
-    classDef mono fill:#ffffff,stroke:#000000,color:#000000,stroke-width:1.4px;
-    class Client,Order,Eureka,P1,P2,Inventory,Kafka,ODB,IDB,PDB mono;
-    style Registry fill:#ffffff,stroke:#000000,color:#000000
-    style Products fill:#ffffff,stroke:#000000,color:#000000
-    linkStyle default stroke:#000000,color:#000000;
 ```
 
 Solid directed arrows represent REST requests or Kafka event flow; dashed arrows represent service registration and discovery. Database links represent persistence. The two Product Service instances share the same product database. The Order Service sends REST requests directly to the selected service instance, not through Eureka.
