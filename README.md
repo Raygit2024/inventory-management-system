@@ -13,32 +13,25 @@ This is an ongoing backend engineering project focused on learning and applying 
 ## System Architecture
 
 ```mermaid
-%%{init: {"theme": "neutral"}}%%
-flowchart TD
-    Client["Client / Postman"] -->|REST API| Order["Order Service - 9002<br/>WebClient + LoadBalancer<br/>Kafka Producer"]
-    Eureka["Netflix Eureka Server - 8761<br/>Service Registry"]
-    Inventory["Inventory Service<br/>Dynamic port<br/>Kafka Consumer"]
-    Kafka["Apache Kafka - 9092<br/>order_event topic"]
-    subgraph Products["Product Service - multiple instances"]
-        P1["Product Instance 1<br/>Dynamic port"]
-        P2["Product Instance 2<br/>Dynamic port"]
-    end
-    ODB[("MySQL - orders")]
-    IDB[("MySQL - inventory")]
-    PDB[("MySQL - product")]
-    Order -->|REST - inventory| Inventory
-    Order -->|REST - selected instance| P1
-    Order -->|REST - selected instance| P2
-    Order -.->|Register and discover| Eureka
-    Inventory -.->|Register and heartbeat| Eureka
-    P1 -.->|Register and heartbeat| Eureka
-    P2 -.->|Register and heartbeat| Eureka
-    Order -->|Publish event| Kafka
-    Kafka -->|Consume event| Inventory
-    Order --- ODB
-    Inventory --- IDB
-    P1 --- PDB
-    P2 --- PDB
+graph TD
+    Client[Client - Postman] --> Order[Order Service]
+
+    Order -->|REST| Inventory[Inventory Service]
+    Order -->|REST| P1[Product Instance 1]
+    Order -->|REST| P2[Product Instance 2]
+
+    Order -.-> Eureka[Eureka Server]
+    Inventory -.-> Eureka
+    P1 -.-> Eureka
+    P2 -.-> Eureka
+
+    Order -->|Publish| Kafka[Apache Kafka]
+    Kafka -->|Consume| Inventory
+
+    Order --> ODB[(Orders DB)]
+    Inventory --> IDB[(Inventory DB)]
+    P1 --> PDB[(Product DB)]
+    P2 --> PDB
 ```
 
 Solid directed arrows represent REST requests or Kafka event flow; dashed arrows represent service registration and discovery. Database links represent persistence. The two Product Service instances share the same product database. The Order Service sends REST requests directly to the selected service instance, not through Eureka.
