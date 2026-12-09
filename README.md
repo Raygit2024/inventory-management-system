@@ -14,19 +14,26 @@ This is an ongoing backend engineering project focused on learning and applying 
 
 ```mermaid
 graph TD
-    Client[Client - Postman] --> Order[Order Service]
+    Client[Client - Postman] --> Order
 
-    Order -->|REST| Inventory[Inventory Service]
-    Order -->|REST| P1[Product Instance 1]
-    Order -->|REST| P2[Product Instance 2]
+    subgraph OrderService[Order Service]
+        Order[Order API]
+        Order --> LB[WebClient + Spring Cloud LoadBalancer]
+        Order --> Producer[Kafka Producer]
+    end
 
-    Order -.-> Eureka[Eureka Server]
+    LB -.-> Eureka[Eureka Server]
+    LB -->|REST| Inventory[Inventory Service]
+    LB -->|REST| P1[Product Instance 1]
+    LB -->|REST| P2[Product Instance 2]
+
+    Order -.-> Eureka
     Inventory -.-> Eureka
     P1 -.-> Eureka
     P2 -.-> Eureka
 
-    Order -->|Publish| Kafka[Apache Kafka]
-    Kafka -->|Consume| Inventory
+    Producer --> Kafka[Apache Kafka]
+    Kafka -->|Consume event| Inventory
 
     Order --> ODB[(Orders DB)]
     Inventory --> IDB[(Inventory DB)]
