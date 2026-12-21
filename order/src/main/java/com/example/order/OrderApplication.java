@@ -29,7 +29,7 @@ public class OrderApplication {
 	@Bean
 	@LoadBalanced
 	public WebClient.Builder webClientBuilder(){
-	return WebClient.builder();
+		return WebClient.builder();
 	}
 
 }

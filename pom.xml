@@ -21,6 +21,8 @@
     <module>inventory</module>
       <module>base</module>
     <module>discoveryServer</module>
+      <module>apiGateway</module>
+    <module>apiGateway</module>
   </modules>
 
   <properties>
