@@ -1,57 +1,74 @@
 # Inventory Management System
 
-A Java and Spring Boot backend project that explores microservice architecture through product management, inventory tracking and order processing. The system combines synchronous REST communication, asynchronous Kafka messaging, dynamic service discovery and client-side load balancing.
+A Java 17 and Spring Boot backend for managing products, tracking stock and placing orders. Clients use Spring Cloud Gateway on port `8080` to reach the Order, Inventory and Product services.
+
+[Architecture](#system-architecture) · [Gateway routes](#gateway-routes) · [Run locally](#getting-started) · [Test an order](#test-an-order) · [Roadmap](docs/ROADMAP.md)
 
 ## Project Overview
 
-The project separates business responsibilities into three independently running services: Product, Inventory and Order. When a new order is requested, the Order Service retrieves inventory information, checks the associated product's availability for sale and verifies that sufficient stock exists before saving the order.
+The project separates business responsibilities into three independently running services. Product manages the catalogue and sale availability. Inventory tracks the quantity of each item and its associated product. Order checks both services before saving an order in MySQL.
 
-Netflix Eureka allows services to register and discover one another without hardcoded service addresses. Multiple instances of the Product Service can run simultaneously, with Spring Cloud LoadBalancer distributing requests between them. Apache Kafka provides an asynchronous communication channel between the Order and Inventory services.
+The gateway gives clients a stable address even when Product and Inventory start on different ports. Inside the system, Order calls those services directly using a load-balanced WebClient. Apache Kafka carries order events to Inventory asynchronously.
 
-This is an ongoing backend engineering project focused on learning and applying distributed systems concepts in practice.
+This ongoing project explores how service discovery, load balancing and event delivery work together in a distributed system.
 
 ## System Architecture
 
 ```mermaid
-graph TD
-    Client[Client - Postman] --> Order
-
-    subgraph OrderService[Order Service]
-        Order[Order API]
-        Order --> LB[WebClient + Spring Cloud LoadBalancer]
-        Order --> Producer[Kafka Producer]
+flowchart TD
+    Client["Client / Postman"] --> Gateway["API Gateway (8080) + LoadBalancer"]
+    subgraph Orders["Order Service (9002)"]
+        Order["Order API"] --> Calls["WebClient + Spring Cloud LoadBalancer"]
     end
-
-    LB -.-> Eureka[Eureka Server]
-    LB -->|REST| Inventory[Inventory Service]
-    LB -->|REST| P1[Product Instance 1]
-    LB -->|REST| P2[Product Instance 2]
-
-    Order -.-> Eureka
+    Gateway -->|GET and POST| Order
+    Gateway -->|GET| Inventory["Inventory Service"]
+    Gateway -->|GET| Product["Product Service (2 instances)"]
+    Calls -->|Stock| Inventory
+    Calls -->|Sale status| Product
+    Order -->|Publish| Kafka["Kafka (order_event)"]
+    Kafka -->|Consume| Inventory
+    Order --> ODB[("orders")]
+    Inventory --> IDB[("inventory")]
+    Product --> PDB[("product")]
+    Gateway -.-> Eureka["Eureka (8761)"]
+    Calls -.-> Eureka
+    Product -.-> Eureka
     Inventory -.-> Eureka
-    P1 -.-> Eureka
-    P2 -.-> Eureka
-
-    Producer --> Kafka[Apache Kafka]
-    Kafka -->|Consume event| Inventory
-
-    Order --> ODB[(Orders DB)]
-    Inventory --> IDB[(Inventory DB)]
-    P1 --> PDB[(Product DB)]
-    P2 --> PDB
+    style Orders fill:white,stroke:black,color:black
+    classDef default fill:white,stroke:black,color:black
 ```
 
-Solid directed arrows represent REST requests or Kafka event flow; dashed arrows represent service registration and discovery. Database links represent persistence. The two Product Service instances share the same product database. The Order Service sends REST requests directly to the selected service instance, not through Eureka.
+Solid arrows show HTTP requests, Kafka event delivery and database access. Dashed arrows show Eureka registration and discovery. Each business service has its own MySQL database. Both Product instances share the `product` database.
+
+Spring Cloud LoadBalancer runs inside both the gateway and the Order Service. The gateway selects an instance for each incoming request. Order makes its own selection for each internal REST call. Eureka supplies instance addresses, while the HTTP clients send requests directly to those addresses.
 
 ## Microservices and Modules
 
 | Module | Responsibility | Port |
 | --- | --- | --- |
-| `product` | Manages product information and sale availability; supports multiple running instances. | Dynamic (`0`) |
+| `apiGateway` | Matches the request path and HTTP method, then forwards the request to a service instance. | `8080` |
+| `product` | Manages product information and sale availability across one or more instances. | Dynamic (`0`) |
 | `inventory` | Manages stock quantities and receives order events from Kafka. | Dynamic (`0`) |
-| `order` | Validates order requests against Inventory and Product services, persists orders and publishes order events. | `9002` |
+| `order` | Publishes order events, checks inventory and sale availability, and persists valid orders. | `9002` |
 | `discoveryServer` | Maintains the Eureka registry of available service instances. | `8761` |
 | `base` | Shared Java DTOs for inter-service event contracts, including `OrderEventDTO`. | Not applicable |
+
+## Gateway Routes
+
+Use `http://localhost:8080/api/v1` as the base URL in Postman. The [gateway configuration](apiGateway/src/main/resources/application.properties) defines four routing rules covering six endpoints.
+
+| Method | Path after `/api/v1` | Destination | Operation |
+| --- | --- | --- | --- |
+| POST | `/createOrder` | `lb://order` | Submit an order |
+| GET | `/getOrders` | `lb://order` | List saved orders |
+| GET | `/getProducts` | `lb://product` | List products |
+| GET | `/getProductByProductId/{productId}` | `lb://product` | Look up a product by its product ID |
+| GET | `/getAllInventory` | `lb://inventory` | List inventory records |
+| GET | `/getItemById/{itemId}` | `lb://inventory` | Look up stock by item ID |
+
+The gateway matches both `Path` and `Method`, then forwards the original path to the service named in the `lb://` URI. Product and Inventory each have one rule that accepts two GET paths. The two Order rules share the ID `order-service`, so use the method and path to distinguish them in the configuration.
+
+For example, `GET /api/v1/getItemById/1` goes straight from the gateway to Inventory. A `POST /api/v1/createOrder` goes to Order, which then calls Inventory and Product itself.
 
 ## Technologies Used
 
@@ -60,9 +77,10 @@ Solid directed arrows represent REST requests or Kafka event flow; dashed arrows
 | Java 17 | Backend programming language |
 | Spring Boot | Microservice development and auto-configuration |
 | Spring MVC / REST APIs | HTTP endpoints for business operations |
+| Spring Cloud Gateway Server Web MVC | Path and method routing for client requests |
 | Spring WebFlux WebClient | Synchronous request-response communication using WebClient with `.block()` |
 | Spring Cloud Netflix Eureka | Service registration and discovery |
-| Spring Cloud LoadBalancer | Client-side load balancing across available instances |
+| Spring Cloud LoadBalancer | Instance selection for gateway routes and internal WebClient calls |
 | Apache Kafka / Spring Kafka | Asynchronous producer-consumer messaging |
 | MySQL | Relational persistence with a separate logical database per business service |
 | Spring Data JPA / Hibernate | Object-relational mapping and repository-based persistence |
@@ -75,38 +93,36 @@ Solid directed arrows represent REST requests or Kafka event flow; dashed arrows
 
 ## Core Engineering Concepts
 
-- **Microservices and separation of concerns:** product, inventory and order responsibilities are separated into individual services.
-- **Synchronous communication:** the Order Service requests data through REST APIs and waits for the responses needed to validate an order.
-- **Asynchronous communication:** Kafka decouples event production from event consumption using a topic and consumer group.
-- **Service registration and discovery:** Eureka clients register their service names and addresses, send heartbeats and fetch registry information.
-- **Client-side load balancing:** a load-balanced `WebClient.Builder` resolves logical service names to available instances.
-- **Horizontal scaling:** multiple instances of a service can run under the same registered name with dynamically assigned ports.
-- **Registry caching and resilience:** existing clients can use previously discovered instances during a temporary Eureka outage, subject to cache freshness and service availability.
-- **Dependency injection and layered architecture:** controllers, services, repositories, configuration classes and messaging components have separate responsibilities.
-- **DTOs and serialization:** shared event contracts allow producer and consumer applications to exchange structured JSON data.
-- **Database separation:** each business service uses its own logical MySQL database.
+- **Separation of concerns** keeps routing in the gateway and business logic in the three services.
+- **Synchronous communication** lets Order wait for the stock and product details it needs to validate a request.
+- **Asynchronous communication** lets Inventory consume Kafka events independently of the HTTP response.
+- **Service discovery** uses Eureka registration, heartbeats and registry updates to track service instances.
+- **Client-side load balancing** resolves a service name to an available instance for each request.
+- **Horizontal scaling** lets multiple instances register under one service name on different ports.
+- **Registry caching** lets clients use previously discovered addresses during a temporary Eureka outage, as long as those addresses remain valid.
+- **Dependency injection and layered architecture** separate controllers, services, repositories, configuration and messaging components.
+- **DTOs and serialization** let the producer and consumer exchange a shared event as JSON.
+- **Database separation** gives each business service its own logical MySQL database.
 
 ## Order Processing Workflow
 
-1. A client sends a `POST /api/v1/createOrder` request to the Order Service.
-2. The current controller publishes a demonstration order event to Kafka.
-3. The Order Service queries `http://inventory/api/v1/getItemById/{itemId}` using its load-balanced WebClient.
-4. The returned inventory information provides the associated product ID and stock quantity.
-5. The Order Service queries `http://product/api/v1/getProductByProductId/{productId}`. Spring Cloud LoadBalancer selects an available Product Service instance.
-6. The Order Service checks stock quantity and whether the product is for sale. Valid orders are saved to the orders database; invalid requests return an error response.
-7. Independently, the Inventory Service's Kafka listener receives and logs the event. Kafka consumption is asynchronous and is not required to finish before the REST response.
+1. The client sends `POST /api/v1/createOrder` to the gateway on port `8080`. The `lb://order` route forwards the request to an Order instance.
+2. [OrderController](order/src/main/java/com/example/order/controller/OrderController.java) asks the Kafka producer to send an `OrderEventDTO` to `order_event` before calling `saveOrder`.
+3. [OrderService](order/src/main/java/com/example/order/service/OrderService.java) calls Inventory with the requested `itemId`. Inventory returns the stock quantity and the associated `productId`.
+4. Order uses that `productId` to ask a Product instance whether the product is for sale.
+5. If stock is sufficient and the product is for sale, Order saves the order in MySQL. Otherwise, it returns an error message. The gateway passes the response back to the client.
 
-> **Current implementation boundary:** Kafka publishing currently occurs before order validation and persistence. The event contains `message` and `status` fields, and the consumer logs it rather than deducting stock. Reliable post-commit event publication and inventory updates are future improvements, not completed features.
+> **Current Kafka behavior.** The [Inventory consumer](inventory/src/main/java/com/example/inventory/kafka/OrderConsumer.java) logs the event asynchronously. A rejected order can still produce a log entry because publication starts before validation. Check the saved orders to confirm success. Stock deduction is still pending.
 
 ## Service Discovery and Load Balancing
 
-Each business service has a registered application name, and its Eureka client is configured with the discovery server address:
+The gateway and all three business services register with the same Eureka server.
 
 ```properties
 eureka.client.service-url.defaultZone=http://localhost:8761/eureka
 ```
 
-The Order Service uses a load-balanced WebClient builder:
+The Order Service configures a load-balanced builder in [OrderApplication](order/src/main/java/com/example/order/OrderApplication.java).
 
 ```java
 @Bean
@@ -116,14 +132,14 @@ public WebClient.Builder webClientBuilder() {
 }
 ```
 
-Instead of hardcoded target addresses, requests use logical service names:
+Order calls Inventory and Product at these internal URLs.
 
 ```text
 http://inventory/api/v1/getItemById/{itemId}
 http://product/api/v1/getProductByProductId/{productId}
 ```
 
-Eureka supplies instance information, Spring Cloud LoadBalancer selects an instance, and WebClient performs the HTTP request. This allows the Product Service to scale horizontally without changing the Order Service URLs.
+These URLs stay the same when a Product instance joins the registry or restarts on a different port.
 
 ## Kafka Event Communication
 
@@ -134,22 +150,23 @@ Eureka supplies instance information, Spring Cloud LoadBalancer selects an insta
 | Producer | Order Service (`KafkaTemplate`) |
 | Consumer | Inventory Service (`@KafkaListener`) |
 | Consumer group | `inventory` |
-| Payload | Shared `OrderEventDTO` serialized as JSON |
+| Payload | Shared `OrderEventDTO` with `message` and `status` serialized as JSON |
 
-The consumer uses an error-handling deserializer around the JSON deserializer. The current messaging implementation demonstrates event publication, broker delivery and consumer-side logging.
+The producer serializes each event as JSON. The consumer wraps the JSON deserializer in `ErrorHandlingDeserializer` and logs each received event.
 
 ## Repository Structure
 
-```text
-inventory-management-system/
-├── base/               # Shared event DTOs
-├── discoveryServer/    # Eureka Server
-├── inventory/          # Inventory API, persistence and Kafka consumer
-├── order/              # Order API, WebClient and Kafka producer
-├── product/            # Product API and persistence
-├── pom.xml             # Parent Maven project and dependency management
-└── README.md
-```
+| Location | Contents |
+| --- | --- |
+| [apiGateway/](apiGateway/) | Gateway application and route configuration |
+| [base/](base/) | Shared event DTOs |
+| [discoveryServer/](discoveryServer/) | Eureka Server |
+| [inventory/](inventory/) | Inventory API, persistence and Kafka consumer |
+| [order/](order/) | Order API, WebClient and Kafka producer |
+| [product/](product/) | Product API and persistence |
+| [docs/](docs/) | [Draft roadmap](docs/ROADMAP.md) and [roadmap PDF](docs/Inventory-System-Roadmap.pdf) |
+| [pom.xml](pom.xml) | Parent Maven project and dependency management |
+| [README.md](README.md) | Current architecture, setup and API examples |
 
 ## Getting Started
 
@@ -166,18 +183,68 @@ inventory-management-system/
 ```bash
 git clone https://github.com/Raygit2024/inventory-management-system.git
 cd inventory-management-system
-mvn clean install
 ```
 
-Configure valid local MySQL credentials for the three business services before startup. The configured databases are `orders`, `inventory` and `product`. Keep real credentials out of version control.
+1. Start MySQL and Kafka. Configure local MySQL credentials for the three business services. Use the `orders`, `inventory` and `product` databases and keep real credentials out of version control.
+2. Check the module list in the parent [pom.xml](pom.xml) before importing the Maven project. The current file lists `apiGateway` twice. Keep just one `<module>apiGateway</module>` entry in your local checkout.
+3. Start `DiscoveryServerApplication` first. Then run `ProductApplication`, `InventoryApplication`, `OrderApplication` and `ApiGatewayApplication` in your IDE.
+4. Open the [Eureka dashboard](http://localhost:8761) and check that `APIGATEWAY`, `ORDER`, `INVENTORY` and `PRODUCT` are up. Allow time for the clients to refresh their registries.
+5. To test load balancing, enable multiple instances in the Product run configuration and launch a second copy. Verify that Eureka shows two Product instances. Product and Inventory use `server.port=0` to select available ports.
 
-Start MySQL and Kafka, then launch the Discovery Server, Product Service, Inventory Service and Order Service using their Spring Boot main classes. To run a second Product Service instance, enable multiple instances in your IDE run configuration and launch it again. The Product and Inventory services use `server.port=0` to select available ports automatically.
+The [roadmap](docs/ROADMAP.md) tracks a packaging issue that can prevent `mvn clean install` from completing. For local development, launch the main classes individually as described above.
 
-Open the Eureka dashboard at <http://localhost:8761> and verify that `ORDER`, `INVENTORY` and `PRODUCT` are registered, with two Product instances when both are running.
+### Prepare sample data
 
-### Test the Order API
+Skip this step if you already have a product for sale and a matching inventory item. The gateway exposes only reads for Product and Inventory. For an empty local database, use the ports shown in Eureka to send the following two requests directly to those services. Use `Content-Type: application/json`.
 
-Base URL: `http://localhost:9002/api/v1`
+**Product** · `POST http://localhost:{productPort}/api/v1/createProduct`
+
+```json
+{
+  "id": 1,
+  "productId": 42,
+  "productName": "Keyboard",
+  "description": "USB keyboard",
+  "forSale": true
+}
+```
+
+**Inventory** · `POST http://localhost:{inventoryPort}/api/v1/createInventory`
+
+```json
+{
+  "id": 1,
+  "itemId": 7,
+  "productId": 42,
+  "quantity": 10
+}
+```
+
+The shared `productId` links the records. An order for `itemId` 7 therefore checks the sale status of product 42.
+
+### Test an order
+
+Point Postman at `http://localhost:8080/api/v1`. All requests in this test go through the gateway.
+
+1. Send `GET /getAllInventory`. Choose an `itemId` with at least one unit in stock and note the associated `productId`.
+2. Send `GET /getProductByProductId/{productId}` using that product ID. Check that `forSale` is `true`.
+3. Send `GET /getOrders` and choose an unused order `id`. The current entity requires a client-supplied ID.
+4. In Postman, send `POST /createOrder` with **Body → raw → JSON**. Replace the example IDs with your values. The date format is `dd/MM/yyyy`.
+
+   ```json
+   {
+     "id": 101,
+     "itemId": 7,
+     "orderDate": "21/12/2026",
+     "amount": 1
+   }
+   ```
+
+5. Check the response body for `errorMessage`. A successful response contains the order fields. Send `GET /getOrders` again and look for the new ID, or verify the row in the `orders` table.
+
+### Direct Order API
+
+The [Order controller](order/src/main/java/com/example/order/controller/OrderController.java) also accepts requests at `http://localhost:9002/api/v1`. The gateway exposes the first two operations in this table.
 
 | Method | Endpoint | Description |
 | --- | --- | --- |
@@ -185,8 +252,6 @@ Base URL: `http://localhost:9002/api/v1`
 | POST | `/createOrder` | Validate and create an order |
 | PUT | `/updateOrder/{id}` | Update an order |
 | DELETE | `/deleteOrder/{id}` | Delete an order |
-
-Create valid product and inventory records before testing order creation. Send requests using Postman, inspect service logs and verify the resulting database records.
 
 ## Implementation Progress
 
@@ -196,15 +261,18 @@ Create valid product and inventory records before testing order creation. Send r
 - [x] Kafka producer, consumer and shared JSON event DTO
 - [x] Eureka Server and client registration
 - [x] Service-name-based REST URLs and client-side load balancing
+- [x] Spring Cloud Gateway with Eureka discovery and load-balanced routes on port `8080`
 - [x] Running two Product Service instances
 - [x] Testing order creation with Postman
 - [x] Exploring service behavior during a Eureka Server outage
-- [ ] Publish order events only after successful persistence (consider the transactional outbox pattern)
-- [ ] Implement reliable stock deduction with duplicate-event protection and concurrency control
-- [ ] Introduce an API gateway and authentication/authorization
+- [ ] [Publish order events after a successful commit](https://github.com/Raygit2024/inventory-management-system/issues/1) using a reliable delivery mechanism such as a transactional outbox
+- [ ] [Deduct stock from order events](https://github.com/Raygit2024/inventory-management-system/issues/2) with duplicate-event protection and concurrency control
+- [ ] Add authentication and authorization to the gateway and services
 - [ ] Add timeouts, circuit breakers and appropriate retry policies
 - [ ] Add centralized observability, integration tests and automated builds
 - [ ] Containerize the complete application stack
+
+See the [project roadmap](docs/ROADMAP.md) for planned milestones, including Keycloak, Prometheus, Grafana and Docker Compose.
 
 ## Author
 
