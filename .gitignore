@@ -1,3 +1,7 @@
 target/
 .idea/
 *.iml
+
+# Monitoring credentials
+/monitoring/keycloak-secret*
+/monitoring/.env

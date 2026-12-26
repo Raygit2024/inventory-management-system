@@ -22,7 +22,6 @@
       <module>base</module>
     <module>discoveryServer</module>
       <module>apiGateway</module>
-    <module>apiGateway</module>
   </modules>
 
   <properties>
@@ -103,6 +102,9 @@
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <classifier>exec</classifier>
+        </configuration>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

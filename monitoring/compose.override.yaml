@@ -1,0 +1,22 @@
+# Docker Compose reads this alongside the existing compose.yaml.
+services:
+  grafana:
+    image: grafana/grafana:13.4.1
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+    networks:
+      - monitoring
+    environment:
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/gateway-boards/api-gateway.json
+    volumes:
+      - grafana_storage:/var/lib/grafana
+      - ./gateway-grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./gateway-grafana/providers:/etc/grafana/provisioning/dashboards:ro
+      - ./gateway-grafana/boards:/etc/gateway-boards:ro
+
+volumes:
+  grafana_storage:

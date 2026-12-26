@@ -1,0 +1,26 @@
+name: inventory-gateway-monitoring
+services:
+  prometheus:
+    image: prom/prometheus:v3.13.7
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - data:/prometheus
+    secrets:
+      - keycloak_secret
+    networks:
+      - monitoring
+    restart: unless-stopped
+
+secrets:
+  keycloak_secret:
+    file: ./keycloak-secret.txt
+
+networks:
+  monitoring:
+    external: true
+    name: inventory-metrics
+
+volumes:
+  data:
