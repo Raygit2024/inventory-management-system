@@ -49,6 +49,13 @@ public class SecurityConfig {
                                 "/api/v1/getItemById/**")
                         .hasAnyRole("STAFF", "ADMIN")
 
+                        // Monitoring endpoints
+                        .requestMatchers(HttpMethod.GET, "/actuator/health")
+                        .hasRole("ADMIN")
+
+                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus")
+                        .hasAnyRole("ADMIN", "MONITORING")
+
                         .anyRequest().denyAll()
                 )
 
