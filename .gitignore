@@ -1,6 +1,7 @@
 target/
 .idea/
 *.iml
+/product/.env
 
 # Monitoring credentials
 /monitoring/keycloak-secret*
