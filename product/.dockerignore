@@ -1,0 +1,7 @@
+src/
+pom.xml
+.idea/
+*.iml
+.env
+target/*
+!target/*-exec.jar
